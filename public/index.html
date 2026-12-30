@@ -1,0 +1,203 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mario Turnamen 20P</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10182d;color:white;font-family:Arial,sans-serif;text-align:center}
+header{padding:15px;background:#182642}
+h1{margin:5px;color:#ffd45c}
+.panel{max-width:850px;margin:18px auto;padding:15px;background:#1c2b49;border-radius:15px}
+input,button{padding:12px;border:0;border-radius:8px;margin:5px;font-size:15px}
+button{background:#ffca45;color:#251b08;font-weight:bold;cursor:pointer}
+#game{width:100%;height:auto;max-width:850px;background:#83d9ff;border-radius:12px;display:block}
+#status{color:#9fe5ff;margin:12px}
+#players{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.player{background:#304365;padding:8px;border-radius:8px}
+.controls{display:flex;justify-content:center;gap:15px;margin:15px}
+.controls button{width:85px;height:65px;font-size:25px;touch-action:none}
+</style>
+</head>
+<body>
+<header>
+<h1>🍄 MARIO TURNAMEN 20P</h1>
+<div>BERLOMBA MENJADI YANG TERCEPAT!</div>
+</header>
+
+<div class="panel" id="lobby">
+<h2>🏁 LOBBY PERTANDINGAN</h2>
+<input id="name" placeholder="Nama pemain" maxlength="16">
+<input id="room" placeholder="Kode room" value="MARIO" maxlength="10">
+<br>
+<button onclick="joinGame()">MASUK ROOM</button>
+<button onclick="startGame()">MULAI BALAPAN</button>
+<div id="status">Masukkan nama untuk bergabung.</div>
+<div id="players"></div>
+</div>
+
+<div class="panel">
+<canvas id="game" width="850" height="400"></canvas>
+<div id="info">Menunggu pertandingan...</div>
+<div class="controls">
+<button id="left">◀</button>
+<button id="jump">⬆</button>
+<button id="right">▶</button>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const statusEl=document.getElementById("status");
+const info=document.getElementById("info");
+const ws=new WebSocket(
+(location.protocol==="https:"?"wss://":"ws://")+location.host
+);
+
+let myId=null,roomCode=null,started=false;
+let players={};
+let me={x:80,y:300,vy:0};
+let keys={left:false,right:false,jump:false};
+const finishX=790;
+const groundY=330;
+
+ws.onopen=()=>statusEl.textContent="Server terhubung. Silakan masuk room.";
+ws.onclose=()=>statusEl.textContent="Koneksi server terputus.";
+ws.onmessage=e=>{
+const d=JSON.parse(e.data);
+
+if(d.type==="connected")myId=d.id;
+if(d.type==="error")statusEl.textContent=d.message;
+
+if(d.type==="joined"){
+roomCode=d.room;
+statusEl.textContent="Berhasil masuk room "+roomCode;
+}
+
+if(d.type==="roomState"){
+players={};
+d.players.forEach(p=>players[p.id]=p);
+document.getElementById("players").innerHTML=
+d.players.map(p=>`<span class="player">${p.name}${p.finished?" 🏆 "+p.rank:""}</span>`).join("");
+}
+
+if(d.type==="countdown"){
+info.textContent="Balapan dimulai dalam "+d.seconds+" detik!";
+}
+
+if(d.type==="gameStart"){
+started=true;
+info.textContent="MULAI! CEPAT MENUJU FINIS!";
+}
+
+if(d.type==="playerMoved"){
+if(players[d.id]){
+players[d.id].x=d.x;
+players[d.id].y=d.y;
+}
+}
+
+if(d.type==="playerFinished"){
+if(players[d.id])players[d.id].finished=true;
+info.textContent=d.name+" finis di posisi "+d.rank+"!";
+}
+};
+
+function joinGame(){
+if(ws.readyState!==WebSocket.OPEN){
+statusEl.textContent="Tunggu koneksi server...";
+return;
+}
+ws.send(JSON.stringify({
+type:"join",
+name:document.getElementById("name").value||"Pemain",
+room:document.getElementById("room").value||"MARIO"
+}));
+}
+
+function startGame(){
+if(!roomCode)return alert("Masuk room dahulu!");
+ws.send(JSON.stringify({type:"start"}));
+}
+
+function bindButton(id,key){
+const el=document.getElementById(id);
+el.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true;});
+el.addEventListener("pointerup",()=>keys[key]=false);
+el.addEventListener("pointerleave",()=>keys[key]=false);
+el.addEventListener("pointercancel",()=>keys[key]=false);
+}
+bindButton("left","left");
+bindButton("right","right");
+bindButton("jump","jump");
+
+document.addEventListener("keydown",e=>{
+if(e.key==="ArrowLeft"||e.key==="a")keys.left=true;
+if(e.key==="ArrowRight"||e.key==="d")keys.right=true;
+if(e.key==="ArrowUp"||e.key===" "||e.key==="w")keys.jump=true;
+});
+document.addEventListener("keyup",e=>{
+if(e.key==="ArrowLeft"||e.key==="a")keys.left=false;
+if(e.key==="ArrowRight"||e.key==="d")keys.right=false;
+if(e.key==="ArrowUp"||e.key===" "||e.key==="w")keys.jump=false;
+});
+
+function draw(){
+ctx.clearRect(0,0,850,400);
+ctx.fillStyle="#83d9ff";ctx.fillRect(0,0,850,400);
+ctx.fillStyle="#ffffff";ctx.font="bold 16px Arial";
+ctx.fillText("START",15,45);
+ctx.fillText("FINISH 🏁",740,45);
+ctx.fillStyle="#43a047";ctx.fillRect(0,groundY,850,70);
+ctx.fillStyle="#287a36";ctx.fillRect(0,groundY,850,8);
+
+for(let x=220;x<700;x+=180){
+ctx.fillStyle="#555";ctx.fillRect(x,groundY-12,45,12);
+ctx.fillStyle="#ff5252";
+ctx.beginPath();ctx.moveTo(x,groundY-12);
+ctx.lineTo(x+12,groundY-35);ctx.lineTo(x+24,groundY-12);
+ctx.fill();
+}
+
+for(const p of Object.values(players)){
+const isMe=p.id===myId;
+ctx.fillStyle=isMe?"#ff4242":"#356bff";
+ctx.fillRect(p.x,groundY-38-(p.y||0),25,38);
+ctx.fillStyle="white";ctx.font="11px Arial";
+ctx.fillText(p.name,p.x-10,groundY-45-(p.y||0));
+}
+requestAnimationFrame(draw);
+}
+draw();
+
+let lastSend=0;
+function update(){
+if(started&&players[myId]&&!players[myId].finished){
+if(keys.left)me.x-=3;
+if(keys.right)me.x+=3;
+me.x=Math.max(0,Math.min(790,me.x));
+
+if(keys.jump&&me.y===300)me.vy=10;
+me.y-=me.vy;
+me.vy-=0.5;
+if(me.y<300){me.y=300;me.vy=0;}
+
+if(Date.now()-lastSend>50&&ws.readyState===WebSocket.OPEN){
+ws.send(JSON.stringify({type:"move",x:me.x,y:300-me.y}));
+lastSend=Date.now();
+}
+
+if(me.x>=finishX){
+ws.send(JSON.stringify({type:"finish"}));
+info.textContent="Kamu mencapai garis finis!";
+}
+}
+requestAnimationFrame(update);
+}
+update();
+</script>
+</body>
+</html>
