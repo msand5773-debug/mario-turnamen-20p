@@ -130,7 +130,28 @@ wss.on("connection", ws => {
       }, 3000);
     }
 
-    if (data.type === "move") {
+
+if (data.type === "move") {
+  const room = rooms.get(ws.roomCode);
+  const player = room?.players.get(ws.id);
+
+  if (!player || !room.started || player.finished) return;
+
+  const x = Number(data.x);
+  const y = Number(data.y);
+
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+
+  player.x = Math.max(0, Math.min(10000, x));
+  player.y = Math.max(0, Math.min(2000, y));
+
+  broadcast(room, {
+    type: "playerMoved",
+    id: ws.id,
+    x: player.x,
+    y: player.y
+  });
+}
       const room = rooms.get(ws.roomCode);
       const player = room?.players.get(ws.id);
       if (!player || !room.started || player.finished) return;
