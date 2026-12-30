@@ -96,7 +96,7 @@ wss.on("connection", ws => {
         return send(ws, { type: "error", message: "Room sudah penuh." });
       }
 
-      room.players.set(ws.id, {
+      room.players.set(ws.id, {lives: 3,
         id: ws.id,
         name: name || "Pemain",
         ws,
