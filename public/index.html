@@ -5,22 +5,23 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mario Turnamen 20P</title>
+<link rel="stylesheet" href="style.css">
 <style>
-*{box-sizing:border-box}
 body{margin:0;background:#10182d;color:white;font-family:Arial,sans-serif;text-align:center}
 header{padding:15px;background:#182642}
-h1{margin:5px;color:#ffd45c}
-.panel{max-width:850px;margin:18px auto;padding:15px;background:#1c2b49;border-radius:15px}
+h1{color:#ffd45c;margin:5px}
+.panel{max-width:900px;margin:16px auto;padding:15px;background:#1c2b49;border-radius:15px}
 input,button{padding:12px;border:0;border-radius:8px;margin:5px;font-size:15px}
 button{background:#ffca45;color:#251b08;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
 #game{width:100%;height:auto;max-width:850px;background:#83d9ff;border-radius:12px;display:block}
 #status{color:#9fe5ff;margin:12px}
 #players{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .player{background:#304365;padding:8px;border-radius:8px}
 .controls{display:flex;justify-content:center;gap:15px;margin:15px}
 .controls button{width:85px;height:65px;font-size:25px;touch-action:none}
+#results{line-height:1.8}
 </style>
-<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
@@ -33,15 +34,17 @@ button{background:#ffca45;color:#251b08;font-weight:bold;cursor:pointer}
 <input id="name" placeholder="Nama pemain" maxlength="16">
 <input id="room" placeholder="Kode room" value="MARIO" maxlength="10">
 <br>
-<button onclick="joinGame()">MASUK ROOM</button>
-<button onclick="startGame()">MULAI BALAPAN</button>
-<div id="status">Masukkan nama untuk bergabung.</div>
+<button id="joinBtn" onclick="joinGame()">MASUK ROOM</button>
+<button id="startBtn" onclick="startGame()" disabled>MULAI BALAPAN</button>
+<div id="status">Menghubungkan ke server...</div>
 <div id="players"></div>
 </div>
 
 <div class="panel">
-<canvas id="game" width="850" height="400"></canvas>
+<h2 id="gameTitle">🏁 ARENA BALAPAN</h2>
 <div id="info">Menunggu pertandingan...</div>
+<div id="stats">❤️ ❤️ ❤️</div>
+<canvas id="game" width="850" height="400"></canvas>
 <div class="controls">
 <button id="left">◀</button>
 <button id="jump">⬆</button>
@@ -49,49 +52,93 @@ button{background:#ffca45;color:#251b08;font-weight:bold;cursor:pointer}
 </div>
 </div>
 
+<div class="panel">
+<h2>🏆 HASIL PERTANDINGAN</h2>
+<div id="results">Belum ada hasil.</div>
+</div>
+
 <script>
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
 const statusEl=document.getElementById("status");
 const info=document.getElementById("info");
+const playersEl=document.getElementById("players");
+const resultsEl=document.getElementById("results");
+
 const ws=new WebSocket(
 (location.protocol==="https:"?"wss://":"ws://")+location.host
 );
 
-let myId=null,roomCode=null,started=false;
+let myId=null;
+let roomCode=null;
+let started=false;
 let players={};
-let me={x:80,y:300,vy:0};
+let me={x:80,y:0,vy:0,onGround:true,lives:3,finished:false,eliminated:false};
 let keys={left:false,right:false,jump:false};
-const finishX=790;
-const groundY=330;
+let lastSend=0;
+let lastHit=0;
+let cameraX=0;
+const FINISH_X=790;
+const WORLD_END=790;
+const GROUND_Y=330;
 
-ws.onopen=()=>statusEl.textContent="Server terhubung. Silakan masuk room.";
-ws.onclose=()=>statusEl.textContent="Koneksi server terputus.";
+ws.onopen=()=>{
+statusEl.textContent="Server terhubung. Silakan masuk room.";
+};
+
+ws.onclose=()=>{
+statusEl.textContent="Koneksi server terputus.";
+started=false;
+};
+
+ws.onerror=()=>{
+statusEl.textContent="Terjadi kesalahan koneksi.";
+};
+
 ws.onmessage=e=>{
 const d=JSON.parse(e.data);
 
-if(d.type==="connected")myId=d.id;
-if(d.type==="error")statusEl.textContent=d.message;
+if(d.type==="connected"){
+myId=d.id;
+}
+
+if(d.type==="error"){
+statusEl.textContent=d.message;
+}
 
 if(d.type==="joined"){
 roomCode=d.room;
 statusEl.textContent="Berhasil masuk room "+roomCode;
+document.getElementById("joinBtn").disabled=true;
 }
 
 if(d.type==="roomState"){
 players={};
 d.players.forEach(p=>players[p.id]=p);
-document.getElementById("players").innerHTML=
-d.players.map(p=>`<span class="player">${p.name}${p.finished?" 🏆 "+p.rank:""}</span>`).join("");
+
+if(players[myId]){
+me.lives=players[myId].lives;
+me.finished=players[myId].finished;
+me.eliminated=players[myId].eliminated;
+}
+
+playersEl.innerHTML=d.players.map(p=>
+`<span class="player">${escapeHTML(p.name)} ${p.finished?"🏆 "+p.rank:p.eliminated?"❌":"❤️ "+p.lives}</span>`
+).join("");
+
+document.getElementById("startBtn").disabled=
+!roomCode||d.players.length===0||d.started;
 }
 
 if(d.type==="countdown"){
-info.textContent="Balapan dimulai dalam "+d.seconds+" detik!";
+info.textContent="Balapan dimulai dalam "+d.seconds+"...";
 }
 
 if(d.type==="gameStart"){
 started=true;
-info.textContent="MULAI! CEPAT MENUJU FINIS!";
+me={x:80,y:0,vy:0,onGround:true,lives:3,finished:false,eliminated:false};
+info.textContent="🚦 MULAI! CEPAT MENUJU FINIS!";
+resultsEl.textContent="Pertandingan sedang berlangsung.";
 }
 
 if(d.type==="playerMoved"){
@@ -101,11 +148,43 @@ players[d.id].y=d.y;
 }
 }
 
+if(d.type==="playerHit"){
+if(d.id===myId){
+me.lives=d.lives;
+document.getElementById("stats").textContent="❤️ ".repeat(d.lives)||"💔";
+}
+}
+
+if(d.type==="playerEliminated"){
+if(d.id===myId){
+me.eliminated=true;
+started=false;
+info.textContent="💀 NYAWA HABIS! KAMU TERELIMINASI!";
+}
+}
+
 if(d.type==="playerFinished"){
-if(players[d.id])players[d.id].finished=true;
-info.textContent=d.name+" finis di posisi "+d.rank+"!";
+if(d.id===myId){
+me.finished=true;
+started=false;
+info.textContent="🏆 KAMU FINIS DI POSISI "+d.rank+"!";
+}
+}
+
+if(d.type==="raceEnded"){
+started=false;
+resultsEl.innerHTML=d.results.map(p=>
+`${p.rank?"🏆 Posisi "+p.rank:"-"} — ${escapeHTML(p.name)} ${p.eliminated?"(Tereliminasi)":p.finished?"(Finis)":""}<br>`
+).join("");
+info.textContent="🏁 PERTANDINGAN SELESAI!";
 }
 };
+
+function escapeHTML(s){
+return String(s).replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+}
 
 function joinGame(){
 if(ws.readyState!==WebSocket.OPEN){
@@ -120,17 +199,21 @@ room:document.getElementById("room").value||"MARIO"
 }
 
 function startGame(){
-if(!roomCode)return alert("Masuk room dahulu!");
+if(!roomCode)return;
 ws.send(JSON.stringify({type:"start"}));
 }
 
 function bindButton(id,key){
 const el=document.getElementById(id);
-el.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true;});
-el.addEventListener("pointerup",()=>keys[key]=false);
-el.addEventListener("pointerleave",()=>keys[key]=false);
-el.addEventListener("pointercancel",()=>keys[key]=false);
+el.addEventListener("pointerdown",e=>{
+e.preventDefault();
+keys[key]=true;
+});
+["pointerup","pointerleave","pointercancel"].forEach(event=>{
+el.addEventListener(event,()=>keys[key]=false);
+});
 }
+
 bindButton("left","left");
 bindButton("right","right");
 bindButton("jump","jump");
@@ -140,65 +223,146 @@ if(e.key==="ArrowLeft"||e.key==="a")keys.left=true;
 if(e.key==="ArrowRight"||e.key==="d")keys.right=true;
 if(e.key==="ArrowUp"||e.key===" "||e.key==="w")keys.jump=true;
 });
+
 document.addEventListener("keyup",e=>{
 if(e.key==="ArrowLeft"||e.key==="a")keys.left=false;
 if(e.key==="ArrowRight"||e.key==="d")keys.right=false;
 if(e.key==="ArrowUp"||e.key===" "||e.key==="w")keys.jump=false;
 });
 
+function update(){
+if(started&&!me.finished&&!me.eliminated){
+const previousX=me.x;
+
+if(keys.left)me.x-=3;
+if(keys.right)me.x+=3;
+
+me.x=Math.max(0,Math.min(10000,me.x));
+
+if(keys.jump&&me.onGround){
+me.vy=10;
+me.onGround=false;
+}
+
+me.y-=me.vy;
+me.vy-=0.5;
+
+if(me.y<=0){
+me.y=0;
+me.vy=0;
+me.onGround=true;
+}
+
+const spikes=[220,400,580];
+
+for(const spike of spikes){
+if(me.x>spike-18&&me.x<spike+35&&me.y<30&&Date.now()-lastHit>1000){
+lastHit=Date.now();
+ws.send(JSON.stringify({type:"hit"}));
+me.x=Math.max(80,me.x-45);
+break;
+}
+}
+
+if(me.x>=FINISH_X){
+me.x=FINISH_X;
+ws.send(JSON.stringify({type:"move",x:me.x,y:me.y}));
+ws.send(JSON.stringify({type:"finish"}));
+started=false;
+}
+
+if(Date.now()-lastSend>50&&ws.readyState===WebSocket.OPEN){
+if(me.x!==previousX||me.y!==undefined){
+ws.send(JSON.stringify({
+type:"move",
+x:me.x,
+y:me.y
+}));
+}
+lastSend=Date.now();
+}
+}
+
+requestAnimationFrame(update);
+}
+
 function draw(){
 ctx.clearRect(0,0,850,400);
-ctx.fillStyle="#83d9ff";ctx.fillRect(0,0,850,400);
-ctx.fillStyle="#ffffff";ctx.font="bold 16px Arial";
-ctx.fillText("START",15,45);
-ctx.fillText("FINISH 🏁",740,45);
-ctx.fillStyle="#43a047";ctx.fillRect(0,groundY,850,70);
-ctx.fillStyle="#287a36";ctx.fillRect(0,groundY,850,8);
+ctx.fillStyle="#83d9ff";
+ctx.fillRect(0,0,850,400);
 
-for(let x=220;x<700;x+=180){
-ctx.fillStyle="#555";ctx.fillRect(x,groundY-12,45,12);
-ctx.fillStyle="#ff5252";
-ctx.beginPath();ctx.moveTo(x,groundY-12);
-ctx.lineTo(x+12,groundY-35);ctx.lineTo(x+24,groundY-12);
+// AWAN
+ctx.fillStyle="white";
+for(let i=0;i<5;i++){
+ctx.beginPath();
+ctx.arc(100+i*170,70+(i%2)*30,22,0,Math.PI*2);
 ctx.fill();
 }
 
-for(const p of Object.values(players)){
-const isMe=p.id===myId;
-ctx.fillStyle=isMe?"#ff4242":"#356bff";
-ctx.fillRect(p.x,groundY-38-(p.y||0),25,38);
-ctx.fillStyle="white";ctx.font="11px Arial";
-ctx.fillText(p.name,p.x-10,groundY-45-(p.y||0));
+// TANAH
+ctx.fillStyle="#43a047";
+ctx.fillRect(0,GROUND_Y,850,70);
+ctx.fillStyle="#287a36";
+ctx.fillRect(0,GROUND_Y,850,8);
+
+// PLATFORM
+ctx.fillStyle="#98602f";
+for(let i=0;i<4;i++){
+ctx.fillRect(150+i*180,240,80,14);
 }
+
+// DURI
+for(const spike of [220,400,580]){
+ctx.fillStyle="#e53935";
+ctx.beginPath();
+ctx.moveTo(spike,GROUND_Y);
+ctx.lineTo(spike+15,GROUND_Y-25);
+ctx.lineTo(spike+30,GROUND_Y);
+ctx.fill();
+}
+
+// FINIS
+ctx.fillStyle="#222";
+ctx.fillRect(790,160,5,170);
+ctx.fillStyle="#ffd45c";
+ctx.fillRect(795,160,40,25);
+ctx.fillStyle="#fff";
+ctx.font="bold 14px Arial";
+ctx.fillText("FINIS",785,145);
+
+// PEMAIN LAIN
+for(const p of Object.values(players)){
+if(p.id===myId)continue;
+drawPlayer(p.x,p.y,p.name,"#356bff");
+}
+
+// PEMAIN SENDIRI
+drawPlayer(me.x,me.y,document.getElementById("name").value||"Kamu","#ff4242");
+
 requestAnimationFrame(draw);
 }
-draw();
 
-let lastSend=0;
-function update(){
-if(started&&players[myId]&&!players[myId].finished){
-if(keys.left)me.x-=3;
-if(keys.right)me.x+=3;
-me.x=Math.max(0,Math.min(790,me.x));
+function drawPlayer(x,y,name,color){
+const screenX=x;
+const screenY=GROUND_Y-38-y;
 
-if(keys.jump&&me.y===300)me.vy=10;
-me.y-=me.vy;
-me.vy-=0.5;
-if(me.y<300){me.y=300;me.vy=0;}
+ctx.fillStyle=color;
+ctx.fillRect(screenX,screenY,25,38);
 
-if(Date.now()-lastSend>50&&ws.readyState===WebSocket.OPEN){
-ws.send(JSON.stringify({type:"move",x:me.x,y:300-me.y}));
-lastSend=Date.now();
+ctx.fillStyle="#ffd5ad";
+ctx.fillRect(screenX+4,screenY+4,17,12);
+
+ctx.fillStyle="#222";
+ctx.fillRect(screenX+7,screenY+8,3,3);
+ctx.fillRect(screenX+16,screenY+8,3,3);
+
+ctx.fillStyle="white";
+ctx.font="11px Arial";
+ctx.fillText(name,screenX-10,screenY-7);
 }
 
-if(me.x>=finishX){
-ws.send(JSON.stringify({type:"finish"}));
-info.textContent="Kamu mencapai garis finis!";
-}
-}
-requestAnimationFrame(update);
-}
 update();
+draw();
 </script>
 </body>
 </html>
