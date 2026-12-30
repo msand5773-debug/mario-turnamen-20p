@@ -1,0 +1,82 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: linear-gradient(135deg, #10182d, #263c62);
+  color: #fff;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  background: #182642;
+  border-bottom: 3px solid #ffca45;
+  box-shadow: 0 4px 15px #0005;
+}
+
+h1 {
+  text-shadow: 0 2px 8px #ffca4570;
+}
+
+.panel {
+  border: 1px solid #526b91;
+  box-shadow: 0 8px 25px #0005;
+}
+
+input {
+  background: #fff;
+  color: #17243c;
+  outline: none;
+  max-width: 90%;
+}
+
+input:focus {
+  box-shadow: 0 0 0 3px #ffca4580;
+}
+
+button {
+  transition: transform .15s, background .15s;
+}
+
+button:hover {
+  background: #ffe18a;
+  transform: translateY(-2px);
+}
+
+button:active {
+  transform: scale(.95);
+}
+
+#game {
+  border: 3px solid #fff;
+  box-shadow: 0 0 20px #0007;
+  touch-action: none;
+}
+
+.player {
+  border: 1px solid #7795bd;
+}
+
+.controls button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (max-width: 600px) {
+  .panel {
+    margin: 10px;
+    padding: 10px;
+  }
+
+  input {
+    width: 90%;
+    margin: 5px auto;
+  }
+
+  .controls button {
+    width: 75px;
+    height: 60px;
+  }
+}
