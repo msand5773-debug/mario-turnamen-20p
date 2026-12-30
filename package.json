@@ -1,0 +1,14 @@
+
+{
+  "name": "mario-turnamen-20p",
+  "version": "1.0.0",
+  "description": "Multiplayer platformer racing game for 20 players",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.16.0"
+  }
+}
